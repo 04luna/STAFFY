@@ -1,0 +1,838 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<!-- iPad 홈 화면에 추가 → 전체화면 실행 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="STAFFY">
+<meta name="theme-color" content="#F0F2F7">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>STAFFY Tablet</title>
+<style>
+  :root { --bg: #F0F2F7; }
+  html, body {
+    margin: 0; padding: 0; height: 100%; overflow: hidden;
+    background: var(--bg);
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  body { position: fixed; inset: 0; touch-action: manipulation; }
+  #stage {
+    position: absolute; left: 0; top: 0;
+    width: 1366px; height: 1024px;
+    transform-origin: 0 0;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .screen { position: absolute; left: 0; top: 0; width: 1366px; height: 1024px; visibility: hidden; }
+  .screen.on { visibility: visible; }
+  .screen img, .sa img { position: absolute; display: block; pointer-events: none; -webkit-user-drag: none; }
+  .base { left: 0; top: 0; width: 1366px; height: 1024px; }
+  .panel, .sa {
+    position: absolute; left: 950px; top: 100px; width: 380px; height: 888px;
+    border-radius: 28px; overflow: hidden;
+    clip-path: inset(0 round 28px); -webkit-clip-path: inset(0 round 28px);
+    transform: translateZ(0);
+  }
+  .bgfix { position: absolute; left: 0; top: 0; width: 380px; height: 889px; background: #fff; border-radius: 28px; }
+  .scroll {
+    position: absolute; left: 0; top: 0; width: 380px; height: 888px;
+    overflow-x: hidden; overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: none;
+    scrollbar-width: none;
+    touch-action: pan-y;
+  }
+  .scroll::-webkit-scrollbar { display: none; }
+  .content { position: relative; width: 380px; }
+  .content .bg { position: absolute; left: 0; top: 0; width: 380px; background: #fff; border-radius: 28px; }
+  .hot { position: absolute; background: transparent; }
+  .sa { z-index: 100000; }
+  /* 카드별로 바뀌는 알림 패널 */
+  .zpanel { z-index: 50; visibility: hidden; }
+  .det { position: absolute; z-index: 40; }
+  .det img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; -webkit-user-drag: none; }
+  .zpanel.on { visibility: visible; }
+  .zpanel .content > * { position: absolute; }
+  .zpanel .zi { left: 16px; width: 348px; will-change: transform, opacity; }
+  .zpanel .zi img, .zpanel .zh img, .zpanel .zl img { position: absolute; left: 0; top: 0; display: block; pointer-events: none; }
+  .zpanel .zh { left: 0; top: 0; width: 380px; height: 92px; }
+  .zpanel .zl { left: 20px; width: 120px; height: 24px; }
+  .sbody { position: absolute; left: 0; top: 0; width: 380px; will-change: transform; }
+  .shd { position: absolute; left: 0; top: 0; width: 380px; height: 96px; overflow: hidden; background: #fff; z-index: 3; }
+  .shd .swipe { position: absolute; left: 20px; top: 50px; width: 330px; height: 38px; background: #fff; }
+  .scov { position: absolute; left: 0; width: 380px; background: #fff; z-index: 2; }
+  /* 타임라인 카드 세로 스크롤 / 운영 물품 가로 스크롤 */
+  .vbox, .hbox { position: absolute; overflow: hidden; }
+  .vbox, .hbox { background: #fff; }
+  .vbox .vs, .hbox .hs { position: absolute; inset: 0; scrollbar-width: none; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
+  .vbox .vs { overflow-x: hidden; overflow-y: auto; touch-action: pan-y; }
+  .hbox .hs { overflow-x: auto; overflow-y: hidden; touch-action: pan-x; }
+  .vs::-webkit-scrollbar, .hs::-webkit-scrollbar, .ms::-webkit-scrollbar { display: none; }
+  .mbox { position: absolute; overflow: hidden; border-radius: 20px; background: #fff; transform: translateZ(0); }
+  .mbox .ms { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; overscroll-behavior: none; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; }
+  .mbox img.mdot { will-change: transform; }
+  .mbox img, img.movl { position: absolute; display: block; pointer-events: none; -webkit-user-drag: none; }
+  .vbox img, .hbox img { position: absolute; left: 0; top: 0; display: block; pointer-events: none; -webkit-user-drag: none; }
+  .sa .bgfix { height: 889px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(() => {
+  'use strict';
+  const DATA = {"screens": {"41:12010": {"name": "공지", "base": "img/s_41_12010.png", "hot": [[523, 43, 32, 32, "41:12420"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"]], "phot": []}, "41:12117": {"name": "설정", "base": "img/s_41_12117.png", "hot": [[523, 43, 32, 32, "41:12420"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [36, 46, 141, 32, "92:18233"]], "phot": []}, "41:12189": {"name": "인력 - a", "base": "img/s_41_12189.png", "hot": [[36, 46, 141, 32, "92:18233"], [523, 43, 32, 32, "41:12420"], [595, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [59, 470, 280, 73, "41:46169"], [59, 551, 280, 73, "41:12293"]], "phot": []}, "41:12293": {"name": "인력 - c", "base": "img/s_41_12293.png", "hot": [[36, 46, 141, 32, "92:18233"], [523, 43, 32, 32, "41:12420"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [59, 389, 280, 73, "41:12189"], [59, 470, 280, 73, "41:46169"]], "phot": []}, "41:12420": {"name": "A-1", "base": "img/s_41_12420.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [36, 46, 141, 32, "92:18233"], [158, 124, 35, 24, "92:18233"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_A.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 455.0, "ch": 471.0, "start": 159, "snaps": [0, 24.8, 58.8, 92.8, 124.8, 159.0, 190.8, 219.0, 265.0]}], "hscroll": [{"src": "img/strip_A.png", "x": 524, "y": 820, "w": 386, "h": 138, "cw": 543, "hot": [[0, 0, 97, 138, "DETAIL:A:0"], [109, 0, 97, 138, "DETAIL:A:1"]], "zone": "A"}], "map": {"zone": "A", "x": 36, "y": 103, "w": 894, "h": 620, "ovl": [{"src": "img/movl_A_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_A_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_A_zn_Ax.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:14574": {"name": "A-1 (존 펼침)", "base": "img/s_41_14574.png", "hot": [[36, 46, 141, 32, "92:18233"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [158, 124, 35, 24, "92:18233"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_A.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 455.0, "ch": 471.0, "start": 159, "snaps": [0, 24.8, 58.8, 92.8, 124.8, 159.0, 190.8, 219.0, 265.0]}], "hscroll": [{"src": "img/strip_A.png", "x": 524, "y": 820, "w": 386, "h": 138, "cw": 543, "hot": [[0, 0, 97, 138, "DETAIL:A:0"], [109, 0, 97, 138, "DETAIL:A:1"]], "zone": "A"}], "map": {"zone": "A", "x": 36, "y": 103, "w": 894, "h": 620, "ovl": [{"src": "img/movl_A_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_A_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_A_zn_Ax.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:16728": {"name": "A-2", "base": "img/s_41_16728.png", "hot": [[36, 46, 141, 32, "92:18233"], [519, 754, 32, 32, "41:12420"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [158, 124, 35, 24, "92:18233"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_A.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 455.0, "ch": 471.0, "start": 159, "snaps": [0, 24.8, 58.8, 92.8, 124.8, 159.0, 190.8, 219.0, 265.0]}], "map": {"zone": "A", "x": 36, "y": 103, "w": 894, "h": 620, "ovl": [{"src": "img/movl_A_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_A_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_A_zn_Ax.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:18897": {"name": "A-3", "base": "img/s_41_18897.png", "hot": [[519, 754, 32, 32, "41:12420"], [36, 46, 141, 32, "92:18233"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [158, 124, 35, 24, "92:18233"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_A.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 455.0, "ch": 471.0, "start": 159, "snaps": [0, 24.8, 58.8, 92.8, 124.8, 159.0, 190.8, 219.0, 265.0]}], "map": {"zone": "A", "x": 36, "y": 103, "w": 894, "h": 620, "ovl": [{"src": "img/movl_A_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_A_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_A_zn_Ax.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "92:18233": {"name": "B-1", "base": "img/s_92_18233.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [[43, 232, 141, 44, "92:14499"], [190, 232, 141, 44, "41:25860"]], "panel": {"kind": "inner", "height": 1090, "cropH": 860, "crop": "img/p_92_18233.png", "ext": [{"src": "img/x_92_18233_41_29131.png", "x": 24, "y": 860.0, "w": 332.0, "h": 75.0}, {"src": "img/x_92_18233_41_47855.png", "x": 24, "y": 947.0, "w": 332.0, "h": 113.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 790, "end": 1060, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "92:14499": {"name": "B-2 (5팀 연락)", "base": "img/s_92_14499.png", "hot": [[975, 365, 330, 44, "92:16408"], [975, 122, 24, 24, "BACK"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "92:16408": {"name": "B-3 (메시지 선택)", "base": "img/s_92_16408.png", "hot": [[975, 916, 330, 48, "41:21064"], [975, 122, 24, 24, "BACK"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:21064": {"name": "B-4 (연락 보냄)", "base": "img/s_41_21064.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [[190, 311, 141, 44, "41:25860"], [297, 144, 56, 36, "92:18233"]], "panel": {"kind": "inner", "height": 1169, "cropH": 860, "crop": "img/p_41_21064.png", "ext": [{"src": "img/x_41_21064_B4_lab_later.png", "x": 20, "y": 869.0, "w": 120.0, "h": 24.0}, {"src": "img/x_41_21064_41_29131.png", "x": 24, "y": 901.0, "w": 332.0, "h": 113.0}, {"src": "img/x_41_21064_41_47855.png", "x": 24, "y": 1026.0, "w": 332.0, "h": 113.0}], "sort": {"z": "B", "counts": [5, 3, 2], "ly": 869, "end": 1139, "labs": [{"src": "img/pz_C_lab_now3.png", "x": 20, "y": 100, "w": 120, "h": 24}]}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "53:28958": {"name": "B (구역 펼침, 처음 상태)", "base": "img/s_53_28958.png", "hot": [[667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 64, "41:12010"], [595, 43, 32, 32, "41:49471"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [[43, 232, 141, 44, "92:14499"], [190, 232, 141, 44, "41:25860"]], "panel": {"kind": "inner", "height": 1090, "cropH": 860, "crop": "img/p_53_28958.png", "ext": [{"src": "img/x_53_28958_41_29131.png", "x": 24, "y": 860.0, "w": 332.0, "h": 75.0}, {"src": "img/x_53_28958_41_47855.png", "x": 24, "y": 947.0, "w": 332.0, "h": 113.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 790, "end": 1060, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:25860": {"name": "B (순서 바꾸기)", "base": "img/s_41_25860.png", "hot": [[975, 918, 330, 48, "82:35285"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "82:35285": {"name": "B-5 (호출 전)", "base": "img/s_82_35285.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [[41, 624, 300, 48, "v:b51"]], "panel": {"kind": "inner", "height": 1002, "cropH": 860, "crop": "img/p_82_35285.png", "ext": [{"src": "img/x_82_35285_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 112.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 702, "end": 972, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b51": {"name": "B-5 (알림창 1)", "base": "img/s_v_b51.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "timeout": {"delay": 800, "dest": "v:b52"}, "panel": {"kind": "fixed", "height": 999, "cropH": 860, "crop": "img/p_v_b51.png", "ext": [{"src": "img/x_v_b51_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 109.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 699, "end": 969, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b52": {"name": "B-5 (알림창 2)", "base": "img/s_v_b52.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "timeout": {"delay": 800, "dest": "v:b53"}, "panel": {"kind": "fixed", "height": 999, "cropH": 860, "crop": "img/p_v_b52.png", "ext": [{"src": "img/x_v_b52_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 109.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 699, "end": 969, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b53": {"name": "B-5 (알림창 3)", "base": "img/s_v_b53.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "timeout": {"delay": 800, "dest": "v:b54"}, "panel": {"kind": "fixed", "height": 999, "cropH": 860, "crop": "img/p_v_b53.png", "ext": [{"src": "img/x_v_b53_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 109.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 699, "end": 969, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b54": {"name": "B-5 (알림창 4)", "base": "img/s_v_b54.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "timeout": {"delay": 800, "dest": "v:b55"}, "panel": {"kind": "fixed", "height": 999, "cropH": 860, "crop": "img/p_v_b54.png", "ext": [{"src": "img/x_v_b54_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 109.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 699, "end": 969, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b55": {"name": "B-5 (알림창 5)", "base": "img/s_v_b55.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "timeout": {"delay": 800, "dest": "v:b56"}, "panel": {"kind": "fixed", "height": 999, "cropH": 860, "crop": "img/p_v_b55.png", "ext": [{"src": "img/x_v_b55_41_47855.png", "x": 24, "y": 860.0, "w": 332.0, "h": 109.0}], "sort": {"z": "B", "counts": [4, 2, 2], "ly": 699, "end": 969, "labs": []}}, "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b56": {"name": "B-5 (알림창 6~11, 카드별)", "base": "img/s_v_b56.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "v:b56x": {"name": "B-5 (카드별, 존 펼침)", "base": "img/s_v_b56x.png", "hot": [[667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [595, 43, 32, 32, "41:49471"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [197, 124, 35, 24, "41:35742"]], "phot": [], "vscroll": [{"src": "img/tl_B.png", "x": 37, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 593.0, "ch": 609.0, "start": 263, "snaps": [0, 25.8, 59.8, 93.8, 127.8, 161.8, 193.8, 227.8, 263.0, 295.8, 323.0, 357.0, 403.0]}], "hscroll": [{"src": "img/strip_B.png", "x": 529, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:B:0"], [109, 0, 97, 138, "DETAIL:B:1"]], "zone": "B"}], "map": {"zone": "B", "x": 37, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_B_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_B_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_B_zn_Bx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:35742": {"name": "C", "base": "img/s_41_35742.png", "hot": [[595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [36, 46, 141, 32, "92:18233"], [119, 124, 35, 24, "41:12420"], [158, 124, 35, 24, "92:18233"]], "phot": [], "vscroll": [{"src": "img/tl_C.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 454.0, "ch": 470.0, "start": 193, "snaps": [0, 24.8, 58.8, 92.8, 126.8, 158.8, 193.0, 224.8, 264.0]}], "hscroll": [{"src": "img/strip_C.png", "x": 524, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:C:0"], [109, 0, 97, 138, "DETAIL:C:1"]], "zone": "C"}], "map": {"zone": "C", "x": 36, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_C_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_C_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_C_zn_Cx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:38346": {"name": "C (일회용 수저)", "base": "img/s_41_38346.png", "hot": [[519, 754, 32, 32, "41:35742"], [36, 46, 141, 32, "92:18233"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [119, 124, 35, 24, "41:12420"], [158, 124, 35, 24, "92:18233"]], "phot": [], "vscroll": [{"src": "img/tl_C.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 454.0, "ch": 470.0, "start": 193, "snaps": [0, 24.8, 58.8, 92.8, 126.8, 158.8, 193.0, 224.8, 264.0]}], "map": {"zone": "C", "x": 36, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_C_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_C_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_C_zn_Cx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:40955": {"name": "C (쓰레기 봉투)", "base": "img/s_41_40955.png", "hot": [[519, 754, 32, 32, "41:35742"], [36, 46, 141, 32, "92:18233"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [119, 124, 35, 24, "41:12420"], [158, 124, 35, 24, "92:18233"]], "phot": [], "vscroll": [{"src": "img/tl_C.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 454.0, "ch": 470.0, "start": 193, "snaps": [0, 24.8, 58.8, 92.8, 126.8, 158.8, 193.0, 224.8, 264.0]}], "map": {"zone": "C", "x": 36, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_C_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_C_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_C_zn_Cx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:43565": {"name": "C (존 펼침)", "base": "img/s_41_43565.png", "hot": [[36, 46, 141, 32, "92:18233"], [595, 43, 32, 32, "41:49471"], [667, 43, 32, 32, "41:12189"], [739, 43, 32, 32, "41:12010"], [811, 43, 32, 32, "41:12117"], [119, 124, 35, 24, "41:12420"], [158, 124, 35, 24, "92:18233"]], "phot": [], "vscroll": [{"src": "img/tl_C.png", "x": 36, "y": 782, "w": 456, "h": 206, "r": "0 0 20px 20px", "ix": 15, "iy": 0, "iw": 429.0, "ih": 454.0, "ch": 470.0, "start": 193, "snaps": [0, 24.8, 58.8, 92.8, 126.8, 158.8, 193.0, 224.8, 264.0]}], "hscroll": [{"src": "img/strip_C.png", "x": 524, "y": 818, "w": 386, "h": 138, "cw": 533, "hot": [[0, 0, 97, 138, "DETAIL:C:0"], [109, 0, 97, 138, "DETAIL:C:1"]], "zone": "C"}], "map": {"zone": "C", "x": 36, "y": 100, "w": 894, "h": 620, "ovl": [{"src": "img/movl_C_bar.png", "x": 558, "y": 631, "w": 378.0, "h": 92.0}, {"src": "img/movl_C_stepper.png", "x": 32, "y": 561, "w": 92.0, "h": 162.0}, {"src": "img/movl_C_zn_Cx.png", "x": 27, "y": 88, "w": 466.0, "h": 96.0}]}}, "41:46169": {"name": "인력 - b", "base": "img/s_41_46169.png", "hot": [[36, 46, 141, 32, "92:18233"], [523, 43, 32, 32, "41:12420"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"], [59, 389, 280, 73, "41:12189"], [59, 551, 280, 73, "41:12293"]], "phot": [], "vscroll": [{"src": "img/list_B.png", "x": 412, "y": 312, "w": 542, "h": 663, "r": "0", "br": 0, "ix": 0, "iy": 0, "iw": 542.0, "ih": 903.0, "ch": 903.0, "start": 0}]}, "41:49471": {"name": "일정", "base": "img/s_41_49471.png", "hot": [[36, 46, 141, 32, "92:18233"], [523, 43, 32, 32, "41:12420"], [667, 43, 32, 32, "41:12189"], [811, 43, 32, 32, "41:12117"], [739, 43, 32, 32, "41:12010"]], "phot": []}}, "start": "92:18233", "smart": {"v:b55>v:b56": {"top": {"src": "img/sa_top.png", "h": 211}, "layers": [{"src": "img/sa_n5_card1.png", "w": 348, "h": 472, "from": [16, 211, 1], "to": [16, 211, 0]}, {"src": "img/sa_n6_done.png", "w": 348, "h": 72, "from": [16, 211, 0], "to": [16, 211, 1]}, {"src": "img/sa_n5_later.png", "w": 120, "h": 24, "from": [20, 699, 1], "to": [20, 299, 1]}, {"src": "img/sa_n5_stack1.png", "w": 348, "h": 113, "from": [16, 731, 1], "to": [16, 331, 1]}, {"src": "img/sa_41_47855.png", "w": 332, "h": 113, "from": [24, 856, 1], "to": [24, 456, 1]}]}}, "zones": {"A": {"screens": ["41:12420", "41:14574", "41:16728", "41:18897"], "itemStart": 34, "nowLabel": "if_any", "laterLabel": "never", "fixedCounts": null, "allByNow": null, "title": {"src": "img/pz_A_title.png", "y": 8, "h": 42}, "pills": {"all": {"0": {"src": "img/pz_A_pill_all0.png", "w": 79}, "1": {"src": "img/pz_A_pill_all1.png", "w": 76}, "2": {"src": "img/pz_A_pill_all2.png", "w": 78}, "3": {"src": "img/pz_A_pill_all3.png", "w": 79}, "5": {"src": "img/pz_A_pill_all5.png", "w": 79}}, "now": {"0": {"src": "img/pz_A_pill_now0.png", "w": 79}, "1": {"src": "img/pz_A_pill_now1.png", "w": 76}, "2": {"src": "img/pz_A_pill_now2.png", "w": 78}, "3": {"src": "img/pz_A_pill_now3.png", "w": 79}}, "later": {"0": {"src": "img/pz_A_pill_later0.png", "w": 97}}}, "labels": {"now": {"0": {"src": "img/pz_A_lab_now0.png", "x": 20, "w": 120, "h": 24}, "1": {"src": "img/pz_A_lab_now1.png", "x": 20, "w": 120, "h": 24}, "2": {"src": "img/pz_A_lab_now2.png", "x": 20, "w": 120, "h": 24}, "3": {"src": "img/pz_A_lab_now3.png", "x": 20, "w": 120, "h": 24}}}, "units": [{"section": "now", "states": [{"items": [], "hot": []}, {"items": [{"src": "img/pz_A_A3_134_72.png", "h": 72, "key": "A3_134_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_A_A0_134_237.png", "h": 237, "key": "A0_134_237"}, {"src": "img/pz_A_A0_383_566.png", "h": 566, "key": "A0_383_566"}], "hot": [[1, 260, 415, 74, 44]], "next": 1}, {"items": [{"src": "img/pz_A_A1_134_237.png", "h": 237, "key": "A1_134_237"}, {"src": "img/pz_A_A1_383_566.png", "h": 566, "key": "A1_383_566"}], "hot": [[1, 260, 479, 74, 44]], "next": 2}, {"items": [{"src": "img/pz_A_A2_134_237.png", "h": 237, "key": "A2_134_237"}, {"src": "img/pz_A_A2_383_566.png", "h": 566, "key": "A2_383_566"}], "hot": [], "next": 3, "timeout": 1700, "effects": {"0": 1}}, {"items": [{"src": "img/pz_A_A3_218_389.png", "h": 389, "key": "A3_218_389"}], "hot": [], "next": 4, "timeout": 1700}, {"items": [{"src": "img/pz_A_A4_134_389.png", "h": 389, "key": "A4_134_389"}], "hot": [], "next": 5, "timeout": 1700}, {"items": [{"src": "img/pz_A_A5_134_384.png", "h": 384, "key": "A5_134_384"}], "hot": [], "next": 6, "timeout": 1700}, {"items": [{"src": "img/pz_A_A6_134_72.png", "h": 72, "key": "A6_134_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 7}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_A_A0_961_304.png", "h": 304, "key": "A0_961_304"}], "hot": [[0, 33, 233, 316, 64]], "next": 1}, {"items": [{"src": "img/pz_A_A7_216_72.png", "h": 72, "key": "A7_216_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}], "overrides": [{"key": "0,0,0", "now": [134, 383, 961], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 1306, "frame": "A0", "srcs": ["img/pz_A_A0_134_237.png", "img/pz_A_A0_383_566.png", "img/pz_A_A0_961_304.png"], "hdr": "img/pz_A_A0_hdr.png", "labSrc": {"now": "img/pz_A_A0_labnow.png"}, "title": null}, {"key": "0,1,0", "now": [134, 383, 961], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 1306, "frame": "A1", "srcs": ["img/pz_A_A1_134_237.png", "img/pz_A_A1_383_566.png", "img/pz_A_A1_961_304.png"], "hdr": "img/pz_A_A1_hdr.png", "labSrc": {"now": "img/pz_A_A1_labnow.png"}, "title": null}, {"key": "0,2,0", "now": [134, 383, 961], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 1306, "frame": "A2", "srcs": ["img/pz_A_A2_134_237.png", "img/pz_A_A2_383_566.png", "img/pz_A_A2_961_304.png"], "hdr": "img/pz_A_A2_hdr.png", "labSrc": {"now": "img/pz_A_A2_labnow.png"}, "title": null}, {"key": "1,3,0", "now": [134, 218, 619], "laterLabel": null, "later": [], "counts": [3, 3, 0], "labs": [2, 0], "height": 955, "frame": "A3", "srcs": ["img/pz_A_A3_134_72.png", "img/pz_A_A3_218_389.png", "img/pz_A_A3_619_304.png"], "hdr": "img/pz_A_A3_hdr.png", "labSrc": {"now": "img/pz_A_A3_labnow.png"}, "title": null}, {"key": "2,4,0", "now": [134, 535], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 888, "frame": "A4", "srcs": ["img/pz_A_A4_134_389.png", "img/pz_A_A4_535_304.png"], "hdr": "img/pz_A_A4_hdr.png", "labSrc": {"now": "img/pz_A_A4_labnow.png"}, "title": null}, {"key": "2,5,0", "now": [134, 530], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 888, "frame": "A5", "srcs": ["img/pz_A_A5_134_384.png", "img/pz_A_A5_530_304.png"], "hdr": "img/pz_A_A5_hdr.png", "labSrc": {"now": "img/pz_A_A5_labnow.png"}, "title": null}, {"key": "2,6,0", "now": [134, 221], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 888, "frame": "A6", "srcs": ["img/pz_A_A6_134_72.png", "img/pz_A_A6_221_304.png"], "hdr": "img/pz_A_A6_hdr.png", "labSrc": {"now": "img/pz_A_A6_labnow.png"}, "title": null}, {"key": "2,6,1", "now": [132, 216], "laterLabel": null, "later": [], "counts": [2, 2, 0], "labs": [2, 0], "height": 888, "frame": "A7", "srcs": ["img/pz_A_A7_132_72.png", "img/pz_A_A7_216_72.png"], "hdr": "img/pz_A_A7_hdr.png", "labSrc": {"now": "img/pz_A_A7_labnow.png"}, "title": null}, {"key": "2,7,1", "now": [134], "laterLabel": null, "later": [], "counts": [1, 1, 0], "labs": [1, 0], "height": 888, "frame": "A8", "srcs": ["img/pz_A_A8_134_72.png"], "hdr": "img/pz_A_A8_hdr.png", "labSrc": {"now": "img/pz_A_A8_labnow.png"}, "title": null}, {"key": "2,7,2", "now": [], "laterLabel": null, "later": [], "counts": [0, 0, 0], "labs": [0, 0], "height": 888, "frame": "A9", "srcs": [], "hdr": "img/pz_A_A9_hdr.png", "labSrc": {}, "title": null}]}, "C": {"screens": ["41:35742", "41:38346", "41:40955", "41:43565"], "itemStart": 32, "nowLabel": "if_any", "laterLabel": "if_any", "fixedCounts": null, "allByNow": null, "title": {"src": "img/pz_C_title.png", "y": 8, "h": 42}, "pills": {"all": {"0": {"src": "img/pz_C_pill_all0.png", "w": 79}, "1": {"src": "img/pz_C_pill_all1.png", "w": 76}, "2": {"src": "img/pz_C_pill_all2.png", "w": 78}, "3": {"src": "img/pz_C_pill_all3.png", "w": 79}, "4": {"src": "img/pz_C_pill_all4.png", "w": 79}}, "now": {"0": {"src": "img/pz_C_pill_now0.png", "w": 79}, "1": {"src": "img/pz_C_pill_now1.png", "w": 76}, "2": {"src": "img/pz_C_pill_now2.png", "w": 78}, "3": {"src": "img/pz_C_pill_now3.png", "w": 79}}, "later": {"0": {"src": "img/pz_C_pill_later0.png", "w": 97}, "1": {"src": "img/pz_C_pill_later1.png", "w": 94}, "2": {"src": "img/pz_C_pill_later2.png", "w": 96}}}, "labels": {"now": {"1": {"src": "img/pz_C_lab_now1.png", "x": 20, "w": 120, "h": 24}, "2": {"src": "img/pz_C_lab_now2.png", "x": 20, "w": 120, "h": 24}, "3": {"src": "img/pz_C_lab_now3.png", "x": 20, "w": 120, "h": 24}, "4": {"src": "img/pz_C_lab_now4.png", "x": 20, "w": 120, "h": 24}}, "later": {"1": {"src": "img/pz_C_lab_later1.png", "x": 20, "w": 120, "h": 24}, "2": {"src": "img/pz_C_lab_later2.png", "x": 20, "w": 120, "h": 24}}}, "units": [{"section": "now", "states": [{"items": [], "hot": []}, {"items": [{"src": "img/pz_C_C3_132_72.png", "h": 72, "key": "C3_132_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_C_C1_132_526.png", "h": 526, "key": "C1_132_526"}], "hot": [[0, 261, 450, 74, 44]], "next": 1}, {"items": [{"src": "img/pz_C_C2_132_526.png", "h": 526, "key": "C2_132_526"}], "hot": [], "next": 2, "timeout": 1700, "effects": {"0": 1}}, {"items": [{"src": "img/pz_C_C3_216_295.png", "h": 295, "key": "C3_216_295"}], "hot": [], "next": 3, "timeout": 1700}, {"items": [{"src": "img/pz_C_C4_132_295.png", "h": 295, "key": "C4_132_295"}], "hot": [], "next": 4, "timeout": 1700, "effects": {"2": 1}}, {"items": [{"src": "img/pz_C_C5_132_289.png", "h": 289, "key": "C5_132_289"}], "hot": [], "next": 5, "timeout": 1700}, {"items": [{"src": "img/pz_C_C6_128_72.png", "h": 72, "key": "C6_128_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 6}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_C_C1_666_196.png", "h": 196, "key": "C1_666_196"}], "hot": []}, {"items": [{"src": "img/pz_C_C5_433_72.png", "h": 72, "key": "C5_433_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_C_C1_870_196.png", "h": 196, "key": "C1_870_196"}], "hot": [[0, 33, 124, 316, 64]], "next": 1}, {"items": [{"src": "img/pz_C_C7_295_72.png", "h": 72, "key": "C7_295_72"}], "hot": [[0, 308, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}, {"section": "later", "states": [{"items": [{"src": "img/pz_C_C1_1118_113.png", "h": 113, "key": "C1_1118_113"}], "hot": [[0, 258, 49, 90, 48]], "next": 1}, {"items": [{"src": "img/pz_C_C8_415_72.png", "h": 72, "key": "C8_415_72"}], "hot": [[0, 307, 18, 41, 36]], "next": 2}, {"items": [], "hot": []}]}], "overrides": [{"key": "0,0,0,0,0", "now": [132, 666, 870], "laterLabel": 1086, "later": [1118], "counts": [4, 3, 1], "labs": [3, 1], "height": 1262, "frame": "C1", "srcs": ["img/pz_C_C1_132_526.png", "img/pz_C_C1_666_196.png", "img/pz_C_C1_870_196.png", "img/pz_C_C1_1118_113.png"], "hdr": "img/pz_C_C1_hdr.png", "labSrc": {"now": "img/pz_C_C1_labnow.png", "later": "img/pz_C_C1_lablater.png"}, "title": null}, {"key": "0,1,0,0,0", "now": [132, 666, 870], "laterLabel": 1086, "later": [1118], "counts": [4, 3, 1], "labs": [3, 1], "height": 1262, "frame": "C2", "srcs": ["img/pz_C_C2_132_526.png", "img/pz_C_C2_666_196.png", "img/pz_C_C2_870_196.png", "img/pz_C_C2_1118_113.png"], "hdr": "img/pz_C_C2_hdr.png", "labSrc": {"now": "img/pz_C_C2_labnow.png", "later": "img/pz_C_C2_lablater.png"}, "title": null}, {"key": "1,2,0,0,0", "now": [132, 216, 523, 731], "laterLabel": 943, "later": [975], "counts": [4, 3, 1], "labs": [3, 1], "height": 1124, "frame": "C3", "srcs": ["img/pz_C_C3_132_72.png", "img/pz_C_C3_216_295.png", "img/pz_C_C3_523_196.png", "img/pz_C_C3_731_196.png", "img/pz_C_C3_975_113.png"], "hdr": "img/pz_C_C3_hdr.png", "labSrc": {"now": "img/pz_C_C3_labnow.png", "later": "img/pz_C_C3_lablater.png"}, "title": null}, {"key": "2,3,0,0,0", "now": [132, 439, 647], "laterLabel": 859, "later": [891], "counts": [4, 3, 1], "labs": [3, 2], "height": 1031, "frame": "C4", "srcs": ["img/pz_C_C4_132_295.png", "img/pz_C_C4_439_196.png", "img/pz_C_C4_647_196.png", "img/pz_C_C4_891_113.png"], "hdr": "img/pz_C_C4_hdr.png", "labSrc": {"now": "img/pz_C_C4_labnow.png", "later": "img/pz_C_C4_lablater.png"}, "title": null}, {"key": "2,4,1,0,0", "now": [132, 433, 517], "laterLabel": 729, "later": [761], "counts": [4, 3, 1], "labs": [3, 1], "height": 905, "frame": "C5", "srcs": ["img/pz_C_C5_132_289.png", "img/pz_C_C5_433_72.png", "img/pz_C_C5_517_196.png", "img/pz_C_C5_761_113.png"], "hdr": "img/pz_C_C5_hdr.png", "labSrc": {"now": "img/pz_C_C5_labnow.png", "later": "img/pz_C_C5_lablater.png"}, "title": null}, {"key": "2,5,1,0,0", "now": [128, 211, 295], "laterLabel": 507, "later": [539], "counts": [4, 3, 1], "labs": [3, 1], "height": 888, "frame": "C6", "srcs": ["img/pz_C_C6_128_72.png", "img/pz_C_C6_211_72.png", "img/pz_C_C6_295_196.png", "img/pz_C_C6_539_113.png"], "hdr": "img/pz_C_C6_hdr.png", "labSrc": {"now": "img/pz_C_C6_labnow.png", "later": "img/pz_C_C6_lablater.png"}, "title": null}, {"key": "2,5,1,1,0", "now": [128, 211, 295], "laterLabel": 383, "later": [415], "counts": [4, 3, 1], "labs": [3, 1], "height": 888, "frame": "C7", "srcs": ["img/pz_C_C7_128_72.png", "img/pz_C_C7_211_72.png", "img/pz_C_C7_295_72.png", "img/pz_C_C7_415_113.png"], "hdr": "img/pz_C_C7_hdr.png", "labSrc": {"now": "img/pz_C_C7_labnow.png", "later": "img/pz_C_C7_lablater.png"}, "title": null}, {"key": "2,5,1,1,1", "now": [128, 211, 295], "laterLabel": 383, "later": [415], "counts": [4, 3, 1], "labs": [3, 1], "height": 888, "frame": "C8", "srcs": ["img/pz_C_C8_128_72.png", "img/pz_C_C8_211_72.png", "img/pz_C_C8_295_72.png", "img/pz_C_C8_415_72.png"], "hdr": "img/pz_C_C8_hdr.png", "labSrc": {"now": "img/pz_C_C8_labnow.png", "later": "img/pz_C_C8_lablater.png"}, "title": null}, {"key": "2,6,1,1,1", "now": [132, 216], "laterLabel": 304, "later": [336], "counts": [3, 2, 1], "labs": [2, 1], "height": 888, "frame": "C9", "srcs": ["img/pz_C_C9_132_72.png", "img/pz_C_C9_216_72.png", "img/pz_C_C9_336_72.png"], "hdr": "img/pz_C_C9_hdr.png", "labSrc": {"now": "img/pz_C_C9_labnow.png", "later": "img/pz_C_C9_lablater.png"}, "title": null}, {"key": "2,6,2,1,1", "now": [132], "laterLabel": 219, "later": [251], "counts": [2, 1, 1], "labs": [1, 1], "height": 888, "frame": "C10", "srcs": ["img/pz_C_C10_132_72.png", "img/pz_C_C10_251_72.png"], "hdr": "img/pz_C_C10_hdr.png", "labSrc": {"now": "img/pz_C_C10_labnow.png", "later": "img/pz_C_C10_lablater.png"}, "title": null}, {"key": "2,6,2,2,1", "now": [], "laterLabel": 100, "later": [132], "counts": [1, 0, 1], "labs": [0, 1], "height": 888, "frame": "C11", "srcs": ["img/pz_C_C11_132_72.png"], "hdr": "img/pz_C_C11_hdr.png", "labSrc": {"later": "img/pz_C_C11_lablater.png"}, "title": null}, {"key": "2,6,2,2,2", "now": [], "laterLabel": null, "later": [], "counts": [0, 0, 0], "labs": [0, 0], "height": 888, "frame": "C12", "srcs": [], "hdr": "img/pz_C_C12_hdr.png", "labSrc": {}, "title": null}]}, "B": {"screens": ["v:b56", "v:b56x"], "itemStart": 32, "nowLabel": "if_any", "laterLabel": "if_any", "fixedCounts": null, "allByNow": null, "title": {"src": "img/pz_B_title.png", "y": 8, "h": 42}, "pills": {"all": {"4": {"src": "img/pz_B_pill_all4.png", "w": 79}, "3": {"src": "img/pz_B_pill_all3.png", "w": 79}, "2": {"src": "img/pz_B_pill_all2.png", "w": 78}, "1": {"src": "img/pz_B_pill_all1.png", "w": 76}, "0": {"src": "img/pz_B_pill_all0.png", "w": 79}}, "now": {"2": {"src": "img/pz_B_pill_now2.png", "w": 78}, "1": {"src": "img/pz_B_pill_now1.png", "w": 76}, "0": {"src": "img/pz_B_pill_now0.png", "w": 79}}, "later": {"2": {"src": "img/pz_B_pill_later2.png", "w": 96}, "1": {"src": "img/pz_B_pill_later1.png", "w": 94}, "0": {"src": "img/pz_B_pill_later0.png", "w": 97}}}, "labels": {"now": {"2": {"src": "img/pz_B_lab_now2.png", "x": 20, "w": 120, "h": 24}, "1": {"src": "img/pz_B_lab_now1.png", "x": 20, "w": 120, "h": 24}}, "later": {"2": {"src": "img/pz_B_lab_later2.png", "x": 20, "w": 120, "h": 24}, "1": {"src": "img/pz_B_lab_later1.png", "x": 20, "w": 120, "h": 24}}}, "units": [{"section": "now", "states": [{"items": [{"src": "img/pz_B_BN6_127_72.png", "h": 72, "key": "BN6_127_72"}], "hot": [[0, 306, 18, 41, 36]], "next": 1}, {"items": [], "hot": []}]}, {"section": "now", "states": [{"items": [{"src": "img/pz_B_BN7_132_72.png", "h": 72, "key": "BN7_132_72"}], "hot": [[0, 296, 11, 63, 50]], "next": 1}, {"items": [], "hot": []}]}, {"section": "later", "states": [{"items": [{"src": "img/pz_B_BN6_331_113.png", "h": 113, "key": "BN6_331_113"}], "hot": [[0, 257, 49, 90, 48]], "next": 1}, {"items": [{"src": "img/pz_B_BN7_252_72.png", "h": 72, "key": "BN7_252_72"}], "hot": [[0, 296, 11, 63, 50]], "next": 2}, {"items": [], "hot": []}]}, {"section": "later", "states": [{"items": [{"src": "img/pz_B_BN6_456_113.png", "h": 113, "key": "BN6_456_113"}], "hot": [[0, 257, 49, 90, 48]], "next": 1}, {"items": [{"src": "img/pz_B_BN8_336_72.png", "h": 72, "key": "BN8_336_72"}], "hot": [[0, 296, 11, 63, 50]], "next": 2}, {"items": [], "hot": []}]}], "overrides": [{"key": "0,0,0,0", "now": [127, 211], "laterLabel": 299, "later": [331, 456], "counts": [4, 2, 2], "labs": [2, 2], "height": 888, "frame": "BN6", "srcs": ["img/pz_B_BN6_127_72.png", "img/pz_B_BN6_211_72.png", "img/pz_B_BN6_331_113.png", "img/pz_B_BN6_456_113.png"], "hdr": "img/pz_B_BN6_hdr.png", "labSrc": {"now": "img/pz_B_BN6_labnow.png", "later": "img/pz_B_BN6_lablater.png"}, "title": "img/pz_B_BN6_title.png"}, {"key": "0,0,1,0", "now": [127, 211], "laterLabel": 299, "later": [331, 415], "counts": [4, 2, 2], "labs": [2, 2], "height": 888, "frame": "BN7c", "srcs": ["img/pz_B_BN7c_127_72.png", "img/pz_B_BN7c_211_72.png", "img/pz_B_BN7c_331_72.png", "img/pz_B_BN7c_415_113.png"], "hdr": "img/pz_B_BN7c_hdr.png", "labSrc": {"now": "img/pz_B_BN7c_labnow.png", "later": "img/pz_B_BN7c_lablater.png"}, "title": null}, {"key": "0,0,1,1", "now": [127, 211], "laterLabel": 299, "later": [331, 415], "counts": [4, 2, 2], "labs": [2, 2], "height": 888, "frame": "BN8c", "srcs": ["img/pz_B_BN8c_127_72.png", "img/pz_B_BN8c_211_72.png", "img/pz_B_BN8c_331_72.png", "img/pz_B_BN8c_415_72.png"], "hdr": "img/pz_B_BN7c_hdr.png", "labSrc": {"now": "img/pz_B_BN8c_labnow.png", "later": "img/pz_B_BN8c_lablater.png"}, "title": null}, {"key": "1,0,1,1", "now": [132], "laterLabel": 220, "later": [252, 336], "counts": [3, 1, 2], "labs": [1, 2], "height": 888, "frame": "BN8", "srcs": ["img/pz_B_BN8_132_72.png", "img/pz_B_BN8_252_72.png", "img/pz_B_BN8_336_72.png"], "hdr": "img/pz_B_BN8_hdr.png", "labSrc": {"now": "img/pz_B_BN8_labnow.png", "later": "img/pz_B_BN8_lablater.png"}, "title": null}, {"key": "1,1,1,1", "now": [], "laterLabel": 100, "later": [132, 216], "counts": [2, 0, 2], "labs": [0, 2], "height": 888, "frame": "BN9", "srcs": ["img/pz_B_BN9_132_72.png", "img/pz_B_BN9_216_72.png"], "hdr": "img/pz_B_BN9_hdr.png", "labSrc": {"later": "img/pz_B_BN9_lablater.png"}, "title": null}, {"key": "1,1,2,1", "now": [], "laterLabel": 100, "later": [132], "counts": [1, 0, 1], "labs": [0, 1], "height": 888, "frame": "BN10", "srcs": ["img/pz_B_BN10_132_72.png"], "hdr": "img/pz_B_BN10_hdr.png", "labSrc": {"later": "img/pz_B_BN10_lablater.png"}, "title": null}, {"key": "1,1,2,2", "now": [], "laterLabel": null, "later": [], "counts": [0, 0, 0], "labs": [0, 0], "height": 888, "frame": "BN11", "srcs": [], "hdr": "img/pz_B_BN11_hdr.png", "labSrc": {}, "title": null}]}}, "tabs": {"all": {"0": {"on": "img/pill_all0_on.png", "w": 79.0, "off": "img/pill_all0_off.png"}, "1": {"on": "img/pill_all1_on.png", "w": 76.0, "off": "img/pill_all1_off.png"}, "2": {"on": "img/pill_all2_on.png", "w": 78.0, "off": "img/pill_all2_off.png"}, "3": {"on": "img/pill_all3_on.png", "w": 79.0, "off": "img/pill_all3_off.png"}, "4": {"on": "img/pill_all4_on.png", "w": 79.0, "off": "img/pill_all4_off.png"}, "5": {"on": "img/pill_all5_on.png", "w": 79.0, "off": "img/pill_all5_off.png"}}, "now": {"0": {"on": "img/pill_now0_on.png", "w": 79.0, "off": "img/pill_now0_off.png"}, "1": {"on": "img/pill_now1_on.png", "w": 76.0, "off": "img/pill_now1_off.png"}, "2": {"on": "img/pill_now2_on.png", "w": 78.0, "off": "img/pill_now2_off.png"}, "3": {"on": "img/pill_now3_on.png", "w": 79.0, "off": "img/pill_now3_off.png"}, "4": {"on": "img/pill_now4_on.png", "w": 79.0, "off": "img/pill_now4_off.png"}, "5": {"on": "img/pill_now5_on.png", "w": 79.0, "off": "img/pill_now5_off.png"}}, "later": {"0": {"on": "img/pill_later0_on.png", "w": 97.0, "off": "img/pill_later0_off.png"}, "1": {"on": "img/pill_later1_on.png", "w": 94.0, "off": "img/pill_later1_off.png"}, "2": {"on": "img/pill_later2_on.png", "w": 96.0, "off": "img/pill_later2_off.png"}, "3": {"on": "img/pill_later3_on.png", "w": 97.0, "off": "img/pill_later3_off.png"}, "4": {"on": "img/pill_later4_on.png", "w": 97.0, "off": "img/pill_later4_off.png"}, "5": {"on": "img/pill_later5_on.png", "w": 97.0, "off": "img/pill_later5_off.png"}}}, "details": {"A": {"rect": [496, 732, 442, 264], "cards": ["img/det_A_0.png", "img/det_A_1.png"], "close": [15, 14, 48, 48]}, "B": {"rect": [501, 732, 442, 264], "cards": ["img/det_B_0.png", "img/det_B_1.png"], "close": [10, 14, 48, 48]}, "C": {"rect": [496, 732, 442, 264], "cards": ["img/det_C_0.png", "img/det_C_1.png"], "close": [15, 14, 48, 48]}}, "maps": {"A": {"w": 1338.0, "h": 1835.0, "sx": 222, "sy": 282, "tiles": [{"src": "img/map_A_0_0.png", "x": 0.0, "y": 0.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_A_0_1.png", "x": 1024.0, "y": 0.0, "w": 314.0, "h": 1024.0}, {"src": "img/map_A_1_0.png", "x": 0.0, "y": 1024.0, "w": 1024.0, "h": 811.0}, {"src": "img/map_A_1_1.png", "x": 1024.0, "y": 1024.0, "w": 314.0, "h": 811.0}], "hi": [{"src": "img/maphi_A_0_0.png", "x": 0.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_0_1.png", "x": 512.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_0_2.png", "x": 1024.0, "y": 0.0, "w": 314.0, "h": 512.0}, {"src": "img/maphi_A_1_0.png", "x": 0.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_1_1.png", "x": 512.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_1_2.png", "x": 1024.0, "y": 512.0, "w": 314.0, "h": 512.0}, {"src": "img/maphi_A_2_0.png", "x": 0.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_2_1.png", "x": 512.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_A_2_2.png", "x": 1024.0, "y": 1024.0, "w": 314.0, "h": 512.0}, {"src": "img/maphi_A_3_0.png", "x": 0.0, "y": 1536.0, "w": 512.0, "h": 299.0}, {"src": "img/maphi_A_3_1.png", "x": 512.0, "y": 1536.0, "w": 512.0, "h": 299.0}, {"src": "img/maphi_A_3_2.png", "x": 1024.0, "y": 1536.0, "w": 314.0, "h": 299.0}], "dots": [{"src": "img/mdot_A_0.png", "x": 690.0, "y": 337.0, "w": 20, "h": 20}, {"src": "img/mdot_A_1.png", "x": 579.0, "y": 438.0, "w": 20, "h": 20}, {"src": "img/mdot_A_2.png", "x": 381.0, "y": 1030.0, "w": 20, "h": 20}]}, "B": {"w": 2951.0, "h": 2516.0, "sx": 531, "sy": 463, "tiles": [{"src": "img/map_B_0_0.png", "x": 0.0, "y": 0.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_B_0_1.png", "x": 1024.0, "y": 0.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_B_0_2.png", "x": 2048.0, "y": 0.0, "w": 903.0, "h": 1024.0}, {"src": "img/map_B_1_0.png", "x": 0.0, "y": 1024.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_B_1_1.png", "x": 1024.0, "y": 1024.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_B_1_2.png", "x": 2048.0, "y": 1024.0, "w": 903.0, "h": 1024.0}, {"src": "img/map_B_2_0.png", "x": 0.0, "y": 2048.0, "w": 1024.0, "h": 468.0}, {"src": "img/map_B_2_1.png", "x": 1024.0, "y": 2048.0, "w": 1024.0, "h": 468.0}, {"src": "img/map_B_2_2.png", "x": 2048.0, "y": 2048.0, "w": 903.0, "h": 468.0}], "hi": [{"src": "img/maphi_B_0_0.png", "x": 0.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_0_1.png", "x": 512.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_0_2.png", "x": 1024.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_0_3.png", "x": 1536.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_0_4.png", "x": 2048.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_0_5.png", "x": 2560.0, "y": 0.0, "w": 390.25, "h": 512.0}, {"src": "img/maphi_B_1_0.png", "x": 0.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_1_1.png", "x": 512.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_1_2.png", "x": 1024.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_1_3.png", "x": 1536.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_1_4.png", "x": 2048.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_1_5.png", "x": 2560.0, "y": 512.0, "w": 390.25, "h": 512.0}, {"src": "img/maphi_B_2_0.png", "x": 0.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_2_1.png", "x": 512.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_2_2.png", "x": 1024.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_2_3.png", "x": 1536.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_2_4.png", "x": 2048.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_2_5.png", "x": 2560.0, "y": 1024.0, "w": 390.25, "h": 512.0}, {"src": "img/maphi_B_3_0.png", "x": 0.0, "y": 1536.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_3_1.png", "x": 512.0, "y": 1536.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_3_2.png", "x": 1024.0, "y": 1536.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_3_3.png", "x": 1536.0, "y": 1536.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_3_4.png", "x": 2048.0, "y": 1536.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_B_3_5.png", "x": 2560.0, "y": 1536.0, "w": 390.25, "h": 512.0}, {"src": "img/maphi_B_4_0.png", "x": 0.0, "y": 2048.0, "w": 512.0, "h": 467.75}, {"src": "img/maphi_B_4_1.png", "x": 512.0, "y": 2048.0, "w": 512.0, "h": 467.75}, {"src": "img/maphi_B_4_2.png", "x": 1024.0, "y": 2048.0, "w": 512.0, "h": 467.75}, {"src": "img/maphi_B_4_3.png", "x": 1536.0, "y": 2048.0, "w": 512.0, "h": 467.75}, {"src": "img/maphi_B_4_4.png", "x": 2048.0, "y": 2048.0, "w": 512.0, "h": 467.75}, {"src": "img/maphi_B_4_5.png", "x": 2560.0, "y": 2048.0, "w": 390.25, "h": 467.75}], "dots": [{"src": "img/mdot_B_0.png", "x": 835.0, "y": 642.0, "w": 20, "h": 20}, {"src": "img/mdot_B_1.png", "x": 2020.0, "y": 1102.0, "w": 20, "h": 20}, {"src": "img/mdot_B_2.png", "x": 1630.0, "y": 2205.0, "w": 20, "h": 20}, {"src": "img/mdot_B_3.png", "x": 925.0, "y": 1023.0, "w": 20, "h": 20}, {"src": "img/mdot_B_4.png", "x": 1331.0, "y": 910.0, "w": 20, "h": 20}]}, "C": {"w": 1796.0, "h": 1632.0, "sx": 405, "sy": 636, "tiles": [{"src": "img/map_C_0_0.png", "x": 0.0, "y": 0.0, "w": 1024.0, "h": 1024.0}, {"src": "img/map_C_0_1.png", "x": 1024.0, "y": 0.0, "w": 772.0, "h": 1024.0}, {"src": "img/map_C_1_0.png", "x": 0.0, "y": 1024.0, "w": 1024.0, "h": 608.0}, {"src": "img/map_C_1_1.png", "x": 1024.0, "y": 1024.0, "w": 772.0, "h": 608.0}], "hi": [{"src": "img/maphi_C_0_0.png", "x": 0.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_0_1.png", "x": 512.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_0_2.png", "x": 1024.0, "y": 0.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_0_3.png", "x": 1536.0, "y": 0.0, "w": 259.25, "h": 512.0}, {"src": "img/maphi_C_1_0.png", "x": 0.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_1_1.png", "x": 512.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_1_2.png", "x": 1024.0, "y": 512.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_1_3.png", "x": 1536.0, "y": 512.0, "w": 259.25, "h": 512.0}, {"src": "img/maphi_C_2_0.png", "x": 0.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_2_1.png", "x": 512.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_2_2.png", "x": 1024.0, "y": 1024.0, "w": 512.0, "h": 512.0}, {"src": "img/maphi_C_2_3.png", "x": 1536.0, "y": 1024.0, "w": 259.25, "h": 512.0}, {"src": "img/maphi_C_3_0.png", "x": 0.0, "y": 1536.0, "w": 512.0, "h": 96.0}, {"src": "img/maphi_C_3_1.png", "x": 512.0, "y": 1536.0, "w": 512.0, "h": 96.0}, {"src": "img/maphi_C_3_2.png", "x": 1024.0, "y": 1536.0, "w": 512.0, "h": 96.0}, {"src": "img/maphi_C_3_3.png", "x": 1536.0, "y": 1536.0, "w": 259.25, "h": 96.0}], "dots": [{"src": "img/mdot_C_0.png", "x": 524.0, "y": 1061.0, "w": 17, "h": 17}, {"src": "img/mdot_C_1.png", "x": 1060.0, "y": 655.0, "w": 17, "h": 17}]}}};
+  const W = 1366, H = 1024;
+  const DISSOLVE_MS = 260;          // 디졸브 시간 (빠르고 부드럽게)
+  const SMART_MS = 300;             // 스마트 애니메이트 (피그마: 0.3s ease-out)
+  const EASE_OUT = 'cubic-bezier(0, 0, 0.58, 1)';
+  const KEEP = 8;                   // 메모리에 유지할 화면 수 (iPad 메모리 보호)
+
+  const stage = document.getElementById('stage');
+  const S = DATA.screens;
+
+  // ---------- 화면 크기 맞추기 (1366x1024 디자인을 화면에 꽉 맞게)
+  function fit() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const k = Math.min(vw / W, vh / H);
+    const ox = (vw - W * k) / 2, oy = (vh - H * k) / 2;
+    stage.style.transform = `translate(${ox}px, ${oy}px) scale(${k})`;
+  }
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', () => setTimeout(fit, 50));
+  fit();
+
+  // ---------- 운영 물품 현황 상세 카드: 화면은 그대로 두고 그 카드 자리만 바뀜
+  const DET = DATA.details || {};
+  const DET_MS = 110;                // 운영 물품 상세 카드 디졸브: 잔상이 남지 않게 짧게 (가연 요청)
+  let detEl = null, detZone = null;
+  function openDetail(z, i) {
+    const d = DET[z]; if (!d) return;
+    const old = detEl;
+    const el = document.createElement('div'); el.className = 'det';
+    Object.assign(el.style, { left: d.rect[0] + 'px', top: d.rect[1] + 'px', width: d.rect[2] + 'px', height: d.rect[3] + 'px' });
+    const im = new Image(); im.decoding = 'async'; im.src = d.cards[i]; el.appendChild(im);
+    hotspot(d.close.concat(['DETAIL_CLOSE']), el);
+    stage.appendChild(el); detEl = el; detZone = z;
+    (im.decode ? im.decode().catch(() => {}) : Promise.resolve()).then(() => {
+      el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DET_MS, easing: EASE_OUT });
+      if (old) setTimeout(() => old.remove(), DET_MS);
+    });
+  }
+  function closeDetail() {
+    if (!detEl) return;
+    const el = detEl; detEl = null; detZone = null;
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DET_MS, easing: EASE_OUT, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+  }
+  function zoneOfStatic(id) { const p = S[id] && S[id].panel; return (p && p.sort && p.sort.z) || zoneOf[id]; }
+  function stripZone(id) { const h = S[id] && S[id].hscroll; return h && h[0] ? h[0].zone : null; }
+
+  // ---------- 화면 DOM (필요할 때 만들고, 오래 안 쓴 건 정리)
+  const MAP_HOME = '41:12420';
+  let lastMapScreen = null, lastMap = null;
+  const els = new Map();     // id -> element
+  const ready = new Map();   // id -> Promise (이미지 디코드 완료)
+  const lru = [];
+
+  function img(src, x, y, w, h, cls) {
+    const i = new Image();
+    i.decoding = 'async';
+    i.src = src;
+    if (cls) i.className = cls;
+    if (x != null) { i.style.left = x + 'px'; i.style.top = y + 'px'; i.style.width = w + 'px'; i.style.height = h + 'px'; }
+    return i;
+  }
+
+  function hotspot(h, parent) {
+    const d = document.createElement('div');
+    d.className = 'hot';
+    d.style.left = h[0] + 'px'; d.style.top = h[1] + 'px';
+    d.style.width = h[2] + 'px'; d.style.height = h[3] + 'px';
+    d.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (typeof h[4] === 'string' && h[4].startsWith('DETAIL:')) { const [, z, i] = h[4].split(':'); openDetail(z, +i); }
+      else if (h[4] === 'DETAIL_CLOSE') closeDetail();
+      else if (h[4] === 'BACK') back();
+      // STAFFY 로고: 카드 상태·분류 탭·기록까지 모두 지우고 B-1부터 완전히 처음 상태로 다시 시작 (가연 요청)
+      else if (h[0] === 36 && h[1] === 46 && h[2] === 141) { location.replace(location.pathname + location.search + '#' + h[4].replace(':', '-')); location.reload(); }
+      // 일정/인력/공지/설정에서 지도 아이콘: 직전에 보던 지도 화면으로
+      else if (h[4] === MAP_HOME && !(S[cur] && S[cur].map) && lastMapScreen) go(lastMapScreen);
+      else go(h[4]);
+    });
+    parent.appendChild(d);
+  }
+
+  function build(id) {
+    const s = S[id];
+    const el = document.createElement('div');
+    el.className = 'screen';
+    el.dataset.id = id;
+    const imgs = [img(s.base, null, null, null, null, 'base')];
+    el.appendChild(imgs[0]);
+    if (s.panel) {
+      const p = s.panel;
+      const panel = document.createElement('div');
+      panel.className = 'panel';
+      if (p.kind === 'fixed') {
+        const b = document.createElement('div'); b.className = 'bgfix'; panel.appendChild(b);
+      }
+      const sc = document.createElement('div'); sc.className = 'scroll';
+      const ct = document.createElement('div'); ct.className = 'content'; ct.style.height = p.height + 'px';
+      let bgEl = null;
+      if (p.kind === 'inner') {
+        const b = document.createElement('div'); b.className = 'bg'; b.style.height = p.height + 'px'; ct.appendChild(b); bgEl = b;
+      }
+      const body = document.createElement('div'); body.className = 'sbody'; body.style.height = p.height + 'px';
+      if (p.crop) { const c = img(p.crop, 0, 0, 380, p.cropH || 888); body.appendChild(c); imgs.push(c); }
+      for (const x of p.ext) { const e = img(x.src, x.x, x.y, x.w, x.h); body.appendChild(e); imgs.push(e); }
+      if (p.sort) for (const x of p.sort.labs) { const e = img(x.src, x.x, x.y, x.w, x.h); body.appendChild(e); imgs.push(e); }
+      for (const h of s.phot) hotspot(h, body);
+      ct.appendChild(body);
+      sc.appendChild(ct); panel.appendChild(sc); el.appendChild(panel);
+      el._scroll = sc;
+      if (p.sort) { sortPanel(el, p, ct, body, bgEl); el._applySort(false); }
+    }
+    for (const t of (s.vscroll || [])) imgs.push(...vscrollBox(t, el));
+    for (const t of (s.hscroll || [])) imgs.push(...hscrollBox(t, el));
+    if (s.map) imgs.push(...mapBox(s.map, el));
+    for (const h of s.hot) hotspot(h, el);
+    stage.appendChild(el);
+    els.set(id, el);
+    ready.set(id, Promise.all(imgs.map(i => i.decode ? i.decode().catch(() => {}) : Promise.resolve())));
+    return el;
+  }
+
+  // 타임라인: 카드 안쪽을 세로로 스크롤 (처음엔 지금 시간 줄이 원래 자리에 오도록)
+  function vscrollBox(t, parent) {
+    const box = document.createElement('div'); box.className = 'vbox';
+    Object.assign(box.style, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px',
+      borderRadius: t.r, clipPath: `inset(0 round ${t.r})`, webkitClipPath: `inset(0 round ${t.r})` });
+    const sc = document.createElement('div'); sc.className = 'vs';
+    const ct = document.createElement('div'); ct.style.cssText = `position:relative;width:${t.w}px;height:${t.ch}px`;
+    const i = img(t.src, t.ix, t.iy, t.iw, t.ih); ct.appendChild(i);
+    sc.appendChild(ct); box.appendChild(sc); parent.appendChild(box);
+    if (t.snaps) stepScroll(sc, t);
+    const reset = () => { if (sc._setPos) { sc._i = t.snaps.indexOf(t.start); sc._setPos(t.start, false); } else sc.scrollTop = t.start; };
+    reset(); requestAnimationFrame(reset);
+    parent._resets = (parent._resets || []).concat(reset);
+    return [i];
+  }
+  // 타임라인: 스크롤(휠·트랙패드·손가락) 한 번에 한 칸씩 위/아래로 빠르게 이동 (가연 요청)
+  function stepScroll(sc, t) {
+    // 스크롤 위치 대신 내용을 transform으로 옮김: 아이패드에서 GPU로 바로 움직여 끊김이 없음
+    const P = t.snaps, ct = sc.firstChild;
+    sc.style.overflowY = 'hidden'; sc.style.touchAction = 'none';
+    ct.style.willChange = 'transform';
+    sc._i = Math.max(0, P.indexOf(t.start));
+    sc._setPos = (y, anim) => {
+      ct.style.transition = anim ? 'transform 150ms cubic-bezier(0.2, 0.7, 0.3, 1)' : 'none';
+      ct.style.transform = `translate3d(0, ${-y}px, 0)`;
+    };
+    sc._snapTo = i => {
+      i = Math.max(0, Math.min(P.length - 1, i)); if (i === sc._i) return;
+      sc._i = i; sc._setPos(P[i], true);
+    };
+    // 휠/트랙패드: 한 번 굴리면 한 칸. 관성으로 이어지는 이벤트는 멈출 때까지 무시
+    let lock = false, quiet = 0;
+    sc.addEventListener('wheel', e => {
+      e.preventDefault();
+      clearTimeout(quiet); quiet = setTimeout(() => { lock = false; }, 140);
+      if (lock || Math.abs(e.deltaY) < 2) return;
+      lock = true; sc._snapTo(sc._i + (e.deltaY > 0 ? 1 : -1));
+    }, { passive: false });
+    // 손가락: 조금만 밀어도 바로 한 칸 (한 번 밀 때 한 칸). 손을 떼지 않고 반대로 밀면 다시 한 칸
+    let y0 = null, dir = 0;
+    sc.addEventListener('touchstart', e => { if (e.touches.length === 1) { y0 = e.touches[0].clientY; dir = 0; } }, { passive: false });
+    sc.addEventListener('touchmove', e => {
+      e.preventDefault();
+      if (y0 == null) return;
+      const y = e.touches[0].clientY, dy = y0 - y;
+      if (Math.abs(dy) > 8) { const d = dy > 0 ? 1 : -1; if (d !== dir) { dir = d; sc._snapTo(sc._i + d); } y0 = y; }
+    }, { passive: false });
+    sc.addEventListener('touchend', () => { y0 = null; });
+    sc.addEventListener('touchcancel', () => { y0 = null; });
+  }
+  // 구역 지도: 프레임 안에서 상하좌우 스크롤 (처음엔 피그마 화면과 같은 위치)
+  function mapBox(t, parent) {
+    const M = DATA.maps[t.zone];
+    const box = document.createElement('div'); box.className = 'mbox';
+    Object.assign(box.style, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px' });
+    const sc = document.createElement('div'); sc.className = 'ms';
+    const ct = document.createElement('div'); ct.style.cssText = `position:relative;width:${M.w}px;height:${M.h}px`;
+    // 지도 층: 두 손가락으로 확대/축소하면 지도와 점이 함께 커지고 작아짐 (가연 요청)
+    const tl = document.createElement('div'); tl.style.cssText = `position:absolute;left:0;top:0;width:${M.w}px;height:${M.h}px;transform-origin:0 0`;
+    ct.appendChild(tl);
+    const out = [];
+    for (const p of M.tiles) { const i = img(p.src, p.x, p.y, p.w, p.h); tl.appendChild(i); out.push(i); }
+    const hiL = document.createElement('div'); hiL.style.cssText = 'position:absolute;left:0;top:0'; tl.appendChild(hiL);
+    // 이동 중(파란) 점: 지도와 함께 스크롤되며, 점마다 정해진 한 방향으로 천천히 걸어가다 끝에서 멈춤.
+    // 같은 구역 화면끼리는 같은 시계(dotStart)를 써서 이어지고, 다른 곳에 갔다가 돌아오면 처음부터 다시 걸어감
+    const anims = [];
+    (M.dots || []).forEach((d, k) => {
+      const i = img(d.src, d.x, d.y, d.w, d.h, 'mdot'); tl.appendChild(i); out.push(i);
+      const a = i.animate(dotWalk(t.zone + k), { duration: DOT_MS, iterations: 1, fill: 'forwards', easing: DOT_EASE });
+      a.startTime = dotStart[t.zone] != null ? dotStart[t.zone] : document.timeline.currentTime;
+      anims.push(a);
+    });
+    parent._dots = anims;
+    sc.appendChild(ct); box.appendChild(sc); parent.appendChild(box);
+    for (const o of t.ovl) { const i = img(o.src, o.x, o.y, o.w, o.h, 'movl'); parent.appendChild(i); out.push(i); }
+    sc._zone = t.zone;
+    // 배율 z: 1 = 피그마 그대로. 가장 작게는 지도 전체가 틀 안에 들어오는 크기(남는 곳은 가운데 정렬), 가장 크게는 3배
+    const zmin = Math.min(1, t.w / M.w, t.h / M.h);
+    sc._z = 1; sc._ox = 0; sc._oy = 0;
+    sc._setZoom = z => {
+      sc._z = z;
+      const w = M.w * z, h = M.h * z;
+      sc._ox = Math.max(0, (t.w - w) / 2); sc._oy = Math.max(0, (t.h - h) / 2);
+      tl.style.transform = (z === 1 && !sc._ox && !sc._oy) ? '' : `translate(${sc._ox}px, ${sc._oy}px) scale(${z})`;
+      ct.style.width = Math.max(w, t.w) + 'px'; ct.style.height = Math.max(h, t.h) + 'px';
+      sc._hi();
+    };
+    // 확대했을 때 보이는 부분만 4배 선명한 지도 조각을 불러와 덮음 (아이패드 메모리 아끼려고 멀어진 조각은 뺌)
+    const hiOn = new Map();
+    sc._hi = () => {
+      if (!M.hi || !M.hi.length) return;
+      const z = sc._z;
+      if (z <= 1.02) { if (hiOn.size) { hiL.textContent = ''; hiOn.clear(); } return; }
+      const m = 200 / z;
+      const x0 = (sc.scrollLeft - sc._ox) / z - m, y0 = (sc.scrollTop - sc._oy) / z - m;
+      const x1 = x0 + t.w / z + 2 * m, y1 = y0 + t.h / z + 2 * m;
+      const want = new Set();
+      M.hi.forEach((p, k) => { if (p.x < x1 && p.x + p.w > x0 && p.y < y1 && p.y + p.h > y0) want.add(k); });
+      for (const [k, i] of hiOn) if (!want.has(k)) { i.remove(); hiOn.delete(k); }
+      for (const k of want) if (!hiOn.has(k)) {
+        const p = M.hi[k], i = img(p.src, p.x, p.y, p.w, p.h);
+        i.style.opacity = 0; i.onload = () => { i.style.opacity = 1; };
+        hiL.appendChild(i); hiOn.set(k, i);
+      }
+    };
+    let hiT = 0;
+    sc.addEventListener('scroll', () => { if (sc._z > 1.02 && !hiT) hiT = requestAnimationFrame(() => { hiT = 0; sc._hi(); }); }, { passive: true });
+    // 화면 좌표(ax, ay)에 있던 지도 지점을 화면 좌표(cx, cy)로 옮기면서 배율을 z로 바꿈
+    sc._zoomAt = (z, cx, cy, ax, ay) => {
+      z = Math.max(zmin, Math.min(MAP_ZMAX, z));
+      const r = sc.getBoundingClientRect(), k = r.width / t.w;
+      const px = (sc.scrollLeft + (ax - r.left) / k - sc._ox) / sc._z, py = (sc.scrollTop + (ay - r.top) / k - sc._oy) / sc._z;
+      sc._setZoom(z);
+      sc.scrollLeft = px * z + sc._ox - (cx - r.left) / k; sc.scrollTop = py * z + sc._oy - (cy - r.top) / k;
+      sc._hi();
+    };
+    sc._reset = () => { if (sc._z !== 1) sc._setZoom(1); sc.scrollLeft = M.sx; sc.scrollTop = M.sy; };
+    pinch(sc);
+    // 지도 왼쪽 아래 + / − 버튼도 확대·축소, 과녁 버튼은 처음 지도 모습으로
+    const zb = (x, y, w, h, f) => { const d = document.createElement('div'); d.className = 'hot';
+      Object.assign(d.style, { position: 'absolute', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', zIndex: 3, cursor: 'pointer' });
+      d.addEventListener('click', e => { e.stopPropagation(); f(); }); parent.appendChild(d); };
+    const mid = () => { const r = sc.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    zb(63, 592, 32, 30, () => { const [x, y] = mid(); sc._zoomAt(sc._z * 1.5, x, y, x, y); });
+    zb(63, 623, 32, 30, () => { const [x, y] = mid(); sc._zoomAt(sc._z / 1.5, x, y, x, y); });
+    zb(63, 661, 32, 32, () => sc._reset());
+    sc._reset(); requestAnimationFrame(sc._reset);
+    parent._map = sc;
+    return out;
+  }
+  // 두 손가락 확대/축소 (손가락 사이 지점을 기준으로). 한 손가락은 원래대로 스크롤. 맥 트랙패드 핀치(ctrl+휠)도 같이
+  const MAP_ZMAX = 3;
+  function pinch(sc) {
+    let g = null;
+    const mid = ts => [(ts[0].clientX + ts[1].clientX) / 2, (ts[0].clientY + ts[1].clientY) / 2];
+    const dist = ts => Math.hypot(ts[0].clientX - ts[1].clientX, ts[0].clientY - ts[1].clientY);
+    sc.addEventListener('touchstart', e => {
+      if (e.touches.length === 2) { e.preventDefault(); const [x, y] = mid(e.touches); g = { d: dist(e.touches), z: sc._z, x, y, l: sc.scrollLeft, t: sc.scrollTop }; }
+    }, { passive: false });
+    sc.addEventListener('touchmove', e => {
+      if (!g || e.touches.length < 2) return;
+      e.preventDefault();
+      const [x, y] = mid(e.touches);
+      // 시작할 때의 배율·위치로 되돌린 뒤 한 번에 적용 (오차가 쌓이지 않게)
+      if (sc._z !== g.z) { sc._z = g.z; sc._setZoom(g.z); }
+      sc.scrollLeft = g.l; sc.scrollTop = g.t;
+      sc._zoomAt(g.z * dist(e.touches) / g.d, x, y, g.x, g.y);
+    }, { passive: false });
+    const end = e => { if (e.touches.length < 2) g = null; };
+    sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', end);
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(n => sc.addEventListener(n, e => e.preventDefault(), { passive: false }));
+    sc.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      sc._zoomAt(sc._z * Math.exp(-e.deltaY / 100), e.clientX, e.clientY, e.clientX, e.clientY);
+    }, { passive: false });
+  }
+  // 점마다 정해진 방향(매번 같음)으로 DOT_PX 만큼 걸어간 뒤 그 자리에 멈춤
+  const DOT_MS = 10000, DOT_PX = 30, DOT_EASE = 'cubic-bezier(0.3, 0, 0.55, 1)';   // 끝에서 부드럽게 멈춤
+  const dotStart = {};   // 구역별로 점이 걷기 시작한 시각
+  function dotWalk(seed) {
+    let h = 0; for (const c of String(seed)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+    const rnd = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
+    const ang = rnd() * Math.PI * 2;
+    return [{ transform: 'translate(0px, 0px)' },
+            { transform: `translate(${(Math.cos(ang) * DOT_PX).toFixed(2)}px, ${(Math.sin(ang) * DOT_PX).toFixed(2)}px)` }];
+  }
+  function restartDots(zone) {
+    dotStart[zone] = document.timeline.currentTime;
+    for (const el of els.values()) if (el._map && el._map._zone === zone) (el._dots || []).forEach(a => { a.startTime = dotStart[zone]; });
+  }
+  // 운영 물품 현황: 가로 스크롤 (카드 눌러서 이동하는 자리도 함께 움직임)
+  function hscrollBox(t, parent) {
+    const box = document.createElement('div'); box.className = 'hbox';
+    Object.assign(box.style, { left: t.x + 'px', top: t.y + 'px', width: t.w + 'px', height: t.h + 'px' });
+    const sc = document.createElement('div'); sc.className = 'hs';
+    const ct = document.createElement('div'); ct.style.cssText = `position:relative;height:${t.h}px;width:${t.cw}px`;
+    const i = img(t.src, 0, 0, t.cw, t.h); ct.appendChild(i);
+    for (const h of t.hot) hotspot(h, ct);
+    sc.appendChild(ct); box.appendChild(sc); parent.appendChild(box);
+    parent._resets = (parent._resets || []).concat(() => { sc.scrollLeft = 0; });
+    return [i];
+  }
+
+  function touch(id) {
+    const i = lru.indexOf(id); if (i >= 0) lru.splice(i, 1);
+    lru.push(id);
+    while (lru.length > KEEP) {
+      const old = lru.shift();
+      if (old === cur) { lru.push(old); continue; }
+      const el = els.get(old);
+      if (el && !el.classList.contains('on')) { el.remove(); els.delete(old); ready.delete(old); }
+    }
+  }
+
+  function prepare(id) {
+    if (!S[id]) return Promise.resolve();
+    if (!els.has(id)) build(id);
+    touch(id);
+    return ready.get(id);
+  }
+
+  function neighbors(id) {
+    const s = S[id], out = new Set();
+    for (const h of s.hot.concat(s.phot)) if (h[4] !== 'BACK') out.add(h[4]);
+    if (s.timeout) out.add(s.timeout.dest);
+    if (hist.length) out.add(hist[hist.length - 1]);
+    return [...out];
+  }
+  function prewarm(id) {
+    const n = neighbors(id);
+    for (const d of n) { smartReady(id, d); }
+    let i = 0;
+    const next = () => { if (i < n.length) prepare(n[i++]).then(() => setTimeout(next, 0)); };
+    next();
+  }
+
+  // ---------- 이동
+  let cur = null, hist = [], timer = null, running = null, token = 0;
+
+  function finishRunning() {
+    if (!running) return;
+    const r = running; running = null;
+    r.anims.forEach(a => { try { a.finish(); } catch (e) {} });
+    r.finalize();
+  }
+
+  function show(id, el, prevEl) {
+    if (prevEl && prevEl !== el) prevEl.classList.remove('on');
+    el.style.opacity = '';
+    el.style.zIndex = '';
+    cur = id;
+    try { history.replaceState(null, '', '#' + id.replace(':', '-')); } catch (e) {}
+    clearTimeout(timer);
+    const s = S[id];
+    if (s.timeout) {
+      const my = token;
+      timer = setTimeout(() => { if (my === token && cur === id) go(s.timeout.dest, { auto: true }); }, s.timeout.delay);
+    }
+    prewarm(id);
+  }
+
+  async function go(dest, opt = {}) {
+    if (!S[dest] || dest === cur) return;
+    finishRunning();
+    clearTimeout(timer);
+    const my = ++token;
+    const from = cur, prevEl = els.get(from);
+    await Promise.all([prepare(dest), zoneReady(dest), smartReady(from, dest)]);
+    if (my !== token) return;
+    if (from && !opt.isBack) hist.push(from);
+    const el = els.get(dest);
+    if (detEl && stripZone(dest) !== detZone) closeDetail();   // 다른 구역/화면으로 가면 상세 카드 닫기
+    const od = S[dest].openDet;                                // 피그마에서 상세 카드가 열린 채로 그려진 화면
+    if (od && !(detEl && detZone === od[0])) openDetail(od[0], od[1]);
+    // 스크롤 위치: 자동 진행(스마트 애니메이트) 중에는 유지, 그 외에는 맨 위부터
+    const fromScroll = prevEl && prevEl._scroll ? prevEl._scroll.scrollTop : 0;
+    if (el._scroll) el._scroll.scrollTop = opt.auto ? fromScroll : 0;
+    if (!opt.auto && !opt.isBack) (el._resets || []).forEach(f => f());
+    // 지도: 같은 구역 안에서는 보던 위치 그대로, 구역이 바뀌면 처음 위치로
+    if (prevEl && prevEl._map) { lastMap = { zone: prevEl._map._zone, l: prevEl._map.scrollLeft, t: prevEl._map.scrollTop }; lastMapScreen = from; }
+    if (el._map) {
+      const pm = prevEl && prevEl._map;
+      if (!pm || pm._zone !== el._map._zone) restartDots(el._map._zone);
+      // 같은 구역 지도 화면끼리는 보던 배율·위치 그대로, 다른 곳에 나갔다 들어오면 처음 지도 모습으로 (가연 요청)
+      if (pm && pm._zone === el._map._zone) { if (el._map._z !== pm._z) el._map._setZoom(pm._z); el._map.scrollLeft = pm.scrollLeft; el._map.scrollTop = pm.scrollTop; el._map._hi(); }
+      else el._map._reset();
+      lastMapScreen = dest;
+    }
+
+    el.classList.add('on');
+    el.style.zIndex = 2;
+    if (prevEl) prevEl.style.zIndex = 1;
+
+    const anims = [];
+    const smart = (FILT[zoneOfStatic(dest)] || 'all') === 'all' ? DATA.smart[from + '>' + dest] : null;   // 지금/잠시 후로 나눠 볼 때는 디졸브
+    if (smart) anims.push(...smartAnimate(smart, fromScroll));
+    const dur = opt.auto ? SMART_MS : DISSOLVE_MS;
+    anims.push(...zoneSwitch(from, dest, dur));
+    if (prevEl) {
+      anims.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur, easing: EASE_OUT, fill: 'none' }));
+    }
+    let finalized = false;
+    const finalize = () => {
+      if (finalized) return; finalized = true;
+      if (running && running.finalize === finalize) running = null;
+      show(dest, el, prevEl);
+    };
+    running = { anims, finalize };
+    if (anims.length) Promise.all(anims.map(a => a.finished.catch(() => {}))).then(finalize); else finalize();
+  }
+
+  function back() {
+    if (!hist.length) return;
+    const dest = hist.pop();
+    go(dest, { isBack: true });
+  }
+
+  // 알림 패널 카드가 위로 올라가는 스마트 애니메이트
+  function smartAnimate(def, scrollTop) {
+    const box = document.createElement('div');
+    box.className = 'sa';
+    const b = document.createElement('div'); b.className = 'bgfix'; box.appendChild(b);
+    const anims = [];
+    const top = img(def.top.src, 0, 0, 380, def.top.h);
+    box.appendChild(top);
+    if (scrollTop) anims.push(top.animate([{ transform: `translateY(${-scrollTop}px)` }, { transform: 'translateY(0)' }], { duration: SMART_MS, easing: EASE_OUT }));
+    for (const L of def.layers) {
+      const i = img(L.src, L.to[0], L.to[1], L.w, L.h);
+      box.appendChild(i);
+      const dx = L.from[0] - L.to[0], dy = L.from[1] - scrollTop - L.to[1];
+      anims.push(i.animate([
+        { transform: `translate(${dx}px, ${dy}px)`, opacity: L.from[2] },
+        { transform: 'translate(0, 0)', opacity: L.to[2] }
+      ], { duration: SMART_MS, easing: EASE_OUT, fill: 'forwards' }));
+    }
+    stage.appendChild(box);
+    const all = Promise.all(anims.map(a => a.finished.catch(() => {})));
+    // 디졸브가 끝난 뒤 정리
+    all.then(() => setTimeout(() => box.remove(), 20));
+    return anims;
+  }
+
+
+  // ================= 카드별 알림 패널 (A·B·C) =================
+  // 카드마다 상태가 따로 있고, 누르면 그 카드만 다음 모습으로 바뀐다.
+  // 피그마에 그려둔 조합과 같으면 그 프레임의 위치·이미지를 그대로 쓴다.
+  const ZD = DATA.zones || {};
+  const zoneOf = {};
+  for (const z in ZD) for (const sid of ZD[z].screens) zoneOf[sid] = z;
+  const ZS = {};   // 상태
+
+  // ---------- 전체 / 지금 / 잠시 후 탭 (구역마다 하나: 그 구역 어느 화면에서 바꿔도 같이 바뀜)
+  const FILT = {};
+  const TABS = DATA.tabs || {};
+  function pillRow(imgs, hots, counts, f) {
+    let px = 25;
+    ['all', 'now', 'later'].forEach((k, i) => {
+      const t = TABS[k][Math.min(5, counts[i])], el = imgs[i], src = k === f ? t.on : t.off;
+      if (el.getAttribute('src') !== src) el.src = src;
+      el.style.left = px + 'px'; el.style.width = t.w + 'px';
+      if (hots) { hots[i].style.left = (px - 4) + 'px'; hots[i].style.width = (t.w + 8) + 'px'; }
+      px += t.w + 8;
+    });
+  }
+  function scrollable(sc, H) { sc.style.overflowY = H > 888 ? 'auto' : 'hidden'; if (H <= 888) sc.scrollTop = 0; }
+  function setFilter(z, k) {
+    if ((FILT[z] || 'all') === k) return;
+    FILT[z] = k;
+    if (ZS[z]) { if (z === 'C') zDissolve(z); else { ZS[z].sc.scrollTop = 0; zRender(z, true); } }
+    for (const el of els.values()) if (el._sort && el._sort.z === z) el._applySort(true);
+  }
+  // C 패널은 탭을 바꿀 때 카드가 움직이지 않고 디졸브로 바뀜 (가연 요청)
+  function zDissolve(z) {
+    const S_ = ZS[z], s0 = S_.sc.scrollTop;
+    const ghosts = [...S_.items.values(), ...Object.values(S_.labs).filter(Boolean)].map(e => {
+      const g = e.cloneNode(true); g.style.pointerEvents = 'none'; g.style.top = (parseFloat(e.style.top) - s0) + 'px';
+      S_.ct.insertBefore(g, S_.hdr); return g;
+    });
+    S_.sc.scrollTop = 0;
+    zRender(z, false);
+    for (const e of [...S_.items.values(), ...Object.values(S_.labs).filter(Boolean)])
+      e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DISSOLVE_MS, easing: EASE_OUT });
+    for (const g of ghosts)
+      g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DISSOLVE_MS, easing: EASE_OUT, fill: 'forwards' }).finished.then(() => g.remove(), () => g.remove());
+  }
+  // 그림 한 장으로 된 알림 패널(B 화면들)도 같은 탭으로 나눠 보기
+  function sortPanel(el, p, ct, body, bgEl) {
+    const so = p.sort, z = so.z;
+    const hd = document.createElement('div'); hd.className = 'shd';
+    hd.appendChild(img(p.crop, 0, 0, 380, p.cropH || 888));
+    const wipe = document.createElement('div'); wipe.className = 'swipe'; hd.appendChild(wipe);
+    const pi = [], ph = [];
+    ['all', 'now', 'later'].forEach(k => {
+      const i = img('', 0, 52, 1, 33); hd.appendChild(i); pi.push(i);
+      const d = document.createElement('div'); d.className = 'hot'; d.style.top = '48px'; d.style.height = '41px';
+      d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); setFilter(z, k); });
+      hd.appendChild(d); ph.push(d);
+    });
+    const cover = document.createElement('div'); cover.className = 'scov';
+    ct.appendChild(cover); ct.appendChild(hd);
+    el._sort = so;
+    el._applySort = (anim) => {
+      const f = FILT[z] || 'all';
+      pillRow(pi, ph, so.counts, f);
+      let H = p.height, dy = 0, cov = null;
+      if (f === 'now') { cov = so.ly - 16; H = cov <= 888 ? 888 : cov + 30; }
+      else if (f === 'later') { dy = so.ly - 100; H = so.end - dy <= 888 ? 888 : so.end - dy + 30; }
+      body.style.transform = dy ? `translateY(${-dy}px)` : '';
+      cover.style.display = cov == null ? 'none' : ''; if (cov != null) { cover.style.top = cov + 'px'; cover.style.height = (p.height - cov + 40) + 'px'; }
+      ct.style.height = H + 'px'; if (bgEl) bgEl.style.height = H + 'px'; scrollable(el._scroll, H);
+      if (anim) { el._scroll.scrollTop = 0; body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SMART_MS, easing: EASE_OUT }); }
+    };
+  }
+
+  function zLayout(z) {
+    const zd = ZD[z], st = ZS[z].states;
+    const ov = zd.overrides.find(o => o.key === st.join(',')) || null;
+    const nowI = [], latI = [];
+    let n = 0, l = 0;
+    zd.units.forEach((u, ui) => {
+      const items = u.states[st[ui]].items;
+      if (items.length) { if (u.section === 'now') n++; else l++; }
+      items.forEach((it, ii) => (u.section === 'now' ? nowI : latI).push({ it, key: ui + ':' + st[ui] + ':' + ii, ui, ii }));
+    });
+    // 전체/지금/잠시 후 숫자는 늘 보이는 카드 수 (가연 요청). 프레임에 그려진 'N' 글자는 숫자가 맞을 때만 씀
+    const counts = [n + l, n, l], labs = [n, l];
+    const ovlab = !!ov && ov.labs[0] === n && ov.labs[1] === l;
+    const showNow = zd.nowLabel === 'always' || (zd.nowLabel === 'if_any' && counts[1] > 0);
+    const showLat = zd.laterLabel === 'always' || (zd.laterLabel === 'if_any' && counts[2] > 0);
+    let y = 100, nowLabelY = null, latLabelY = null;
+    if (showNow) { nowLabelY = y; y += zd.itemStart; }
+    for (const o of nowI) { o.y = y; y += o.it.h + 12; }
+    if (nowI.length) y += -12 + 16;
+    if (showLat) { latLabelY = y; y += zd.itemStart; }
+    for (const o of latI) { o.y = y; y += o.it.h + 12; }
+    const all = nowI.concat(latI);
+    const last = all[all.length - 1];
+    let H = Math.max(888, (last ? last.y + last.it.h : 124) + 31);
+    if (ov) {
+      nowI.forEach((o, i) => o.y = ov.now[i]);
+      latI.forEach((o, i) => o.y = ov.later[i]);
+      if (ov.laterLabel != null) latLabelY = ov.laterLabel;
+      H = ov.height;
+      all.forEach((o, i) => o.src = ov.srcs[i]);
+    }
+    all.forEach(o => { if (!o.src) o.src = o.it.src; });
+    // 지금 / 잠시 후 탭: 그 구역 카드만 남기고 위로 붙임 (카드 상태는 그대로)
+    const f = FILT[z] || 'all';
+    let items = all;
+    if (f === 'now') {
+      items = nowI; latLabelY = null;
+      const lst = nowI[nowI.length - 1]; H = Math.max(888, (lst ? lst.y + lst.it.h : 124) + 31);
+    } else if (f === 'later') {
+      items = latI; nowLabelY = null;
+      if (latI.length || latLabelY != null) {
+        const top = latLabelY != null ? latLabelY : latI[0].y - zd.itemStart, d = top - 100;
+        if (latLabelY != null) latLabelY -= d;
+        latI.forEach(o => o.y -= d);
+      }
+      const lst = latI[latI.length - 1]; H = Math.max(888, (lst ? lst.y + lst.it.h : 124) + 31);
+    }
+    // 카드가 모두 패널 안에 들어오면 빈 공간으로 스크롤되지 않게 (가연 요청)
+    const bottom = items.reduce((m, o) => Math.max(m, o.y + o.it.h), 124);
+    if (bottom <= 888) H = 888;
+    return { ov, ovlab, counts, labs, nowLabelY, latLabelY, items, H };
+  }
+
+  function zBuild(z) {
+    const p = document.createElement('div');
+    p.className = 'panel zpanel';
+    const sc = document.createElement('div'); sc.className = 'scroll';
+    const ct = document.createElement('div'); ct.className = 'content';
+    const bg = document.createElement('div'); bg.className = 'bg'; ct.appendChild(bg);
+    sc.appendChild(ct); p.appendChild(sc); stage.appendChild(p);
+    ZS[z] = { states: ZD[z].units.map(() => 0), el: p, sc, ct, bg, items: new Map(), hdr: null, labs: {}, timers: [], H: 0 };
+    // 바뀔 카드 이미지를 미리 디코드해두면 누르는 순간 끊기지 않음
+    const zd = ZD[z], srcs = new Set();
+    zd.units.forEach(u => u.states.forEach(st => st.items.forEach(it => srcs.add(it.src))));
+    zd.overrides.forEach(o => { o.srcs.forEach(x => srcs.add(x)); Object.values(o.labSrc).forEach(x => srcs.add(x)); if (o.title) srcs.add(o.title); });
+    for (const k in zd.pills) for (const n in zd.pills[k]) srcs.add(zd.pills[k][n].src);
+    for (const k in zd.labels) for (const n in zd.labels[k]) srcs.add(zd.labels[k][n].src);
+    ZS[z].pre = [...srcs].map(u => { const i = new Image(); i.src = u; return i; });
+    ZS[z].ready = Promise.all(ZS[z].pre.map(i => i.decode ? i.decode().catch(() => {}) : Promise.resolve()));
+    zRender(z, false);
+    return ZS[z];
+  }
+
+  function fadeIn(el, on) { if (on) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: SMART_MS, easing: EASE_OUT }); }
+  function fadeOut(el, on) {
+    if (!on) { el.remove(); return; }
+    el.style.pointerEvents = 'none';
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SMART_MS, easing: EASE_OUT, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
+  }
+  function moveTo(el, y, on) {
+    const old = parseFloat(el.style.top);
+    el.style.top = y + 'px';
+    if (on && !isNaN(old) && old !== y)
+      el.animate([{ transform: `translateY(${old - y}px)` }, { transform: 'translateY(0)' }], { duration: SMART_MS, easing: EASE_OUT });
+  }
+
+  function zRender(z, anim) {
+    const S_ = ZS[z], zd = ZD[z], L = zLayout(z);
+    // 배경 높이
+    // 높이가 줄어들 때는 카드가 다 올라온 뒤에 줄임 (레이아웃을 매 프레임 다시 계산하지 않도록)
+    const oldH = S_.H; S_.H = L.H;
+    const setH = h => { S_.ct.style.height = h + 'px'; S_.bg.style.height = h + 'px'; scrollable(S_.sc, h); };
+    clearTimeout(S_.hT);
+    if (anim && oldH > L.H) { setH(oldH); S_.hT = setTimeout(() => setH(S_.H), SMART_MS + 20); } else setH(L.H);
+    // 상단 (제목 + 전체/지금/잠시 후 탭): 고정. 숫자가 바뀔 때만 그 자리에서 바로 바꿈 (움직이거나 깜빡이지 않음)
+    if (!S_.hdr) {
+      const h = document.createElement('div'); h.className = 'zh';
+      h.appendChild(img(zd.title.src, 0, zd.title.y, 380, zd.title.h));
+      h._p = ['all', 'now', 'later'].map(() => { const i = img('', 0, 52, 1, 33); h.appendChild(i); return i; });
+      h._h = ['all', 'now', 'later'].map(k => {
+        const d = document.createElement('div'); d.className = 'hot'; d.style.top = '48px'; d.style.height = '41px';
+        d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); setFilter(z, k); });
+        h.appendChild(d); return d;
+      });
+      h._t = h.firstChild;
+      S_.ct.appendChild(h); S_.hdr = h;
+    }
+    const tsrc = (L.ov && L.ov.title) || zd.title.src;      // 기준 시각이 바뀌는 프레임이 있으면 그 자리에서 바로 바꿈
+    if (S_.hdr._t.getAttribute('src') !== tsrc) S_.hdr._t.src = tsrc;
+    pillRow(S_.hdr._p, S_.hdr._h, L.counts, FILT[z] || 'all');
+    // "지금 N" / "잠시 후 N"
+    for (const [kind, y, n] of [['now', L.nowLabelY, L.labs[0]], ['later', L.latLabelY, L.labs[1]]]) {
+      const cur = S_.labs[kind];
+      if (y == null) { if (cur) { fadeOut(cur, anim); S_.labs[kind] = null; } continue; }
+      const src = L.ovlab && L.ov.labSrc[kind] ? L.ov.labSrc[kind] : (zd.labels[kind] && zd.labels[kind][n] ? zd.labels[kind][n].src : null);
+      if (!src) continue;
+      const k = kind;
+      if (cur) { if (cur.firstChild.getAttribute('src') !== src) cur.firstChild.src = src; moveTo(cur, y, anim); continue; }
+      const e = document.createElement('div'); e.className = 'zl'; e._k = k; e.style.top = y + 'px';
+      e.appendChild(img(src, 0, 0, 120, 24)); S_.ct.appendChild(e); S_.labs[kind] = e;
+      if (cur) fadeOut(cur, anim);
+      fadeIn(e, anim && !!cur || anim);
+    }
+    // 카드
+    const seen = new Set();
+    for (const o of L.items) {
+      seen.add(o.key);
+      let e = S_.items.get(o.key);
+      if (e) {
+        if (e.firstChild.getAttribute('src') !== o.src) e.firstChild.src = o.src;
+        moveTo(e, o.y, anim);
+        continue;
+      }
+      e = document.createElement('div'); e.className = 'zi';
+      e.style.top = o.y + 'px'; e.style.height = o.it.h + 'px';
+      e.appendChild(img(o.src, 0, 0, 348, o.it.h));
+      const sd = zd.units[o.ui].states[ZS[z].states[o.ui]];
+      for (const h of sd.hot || []) {
+        if (h[0] !== o.ii) continue;
+        const d = document.createElement('div'); d.className = 'hot';
+        d.style.left = (h[1] - 16) + 'px'; d.style.top = h[2] + 'px'; d.style.width = h[3] + 'px'; d.style.height = h[4] + 'px';
+        const ui = o.ui, from = ZS[z].states[o.ui];
+        d.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); zAdvance(z, ui, from); });
+        e.appendChild(d);
+      }
+      S_.ct.appendChild(e); S_.items.set(o.key, e);
+      fadeIn(e, anim);
+    }
+    for (const [k, e] of [...S_.items]) if (!seen.has(k)) { S_.items.delete(k); fadeOut(e, anim); }
+  }
+
+  function zAdvance(z, ui, from) {
+    const S_ = ZS[z], u = ZD[z].units[ui];
+    if (S_.states[ui] !== from) return;            // 이미 넘어간 상태에서 두 번 눌림 방지
+    const sd = u.states[from];
+    if (sd.next == null) return;
+    S_.states[ui] = sd.next;
+    if (sd.effects) for (const k in sd.effects) {
+      const v = sd.effects[k]; if (S_.states[k] < v) { S_.states[k] = v; zArm(z, +k); }
+    }
+    zArm(z, ui);
+    zRender(z, true);
+  }
+  function zArm(z, ui) {
+    const S_ = ZS[z], sd = ZD[z].units[ui].states[S_.states[ui]];
+    if (sd.timeout && sd.next != null) {
+      const at = S_.states[ui], gen = S_.gen || 0;
+      setTimeout(() => { if ((S_.gen || 0) === gen) zAdvance(z, ui, at); }, sd.timeout);
+    }
+  }
+
+  // 화면 이동 시 패널 보이기/숨기기 (같은 구역끼리는 패널이 그대로 있음)
+  function zoneReady(id) {
+    const z = zoneOf[id]; if (!z) return Promise.resolve();
+    return (ZS[z] || zBuild(z)).ready;
+  }
+  // 스마트 애니메이트에 쓰는 이미지도 미리 디코드
+  const smartPre = {};
+  function smartReady(from, dest) {
+    const k = from + '>' + dest, d = (DATA.smart || {})[k];
+    if (!d) return Promise.resolve();
+    if (!smartPre[k]) {
+      const list = [d.top.src].concat(d.layers.map(l => l.src)).map(u => { const i = new Image(); i.src = u; return i; });
+      smartPre[k] = { list, ready: Promise.all(list.map(i => i.decode ? i.decode().catch(() => {}) : 0)) };
+    }
+    return smartPre[k].ready;
+  }
+  let zTarget = null;
+  function zoneSwitch(from, dest, dur) {
+    const a = zoneOf[from], b = zoneOf[dest], out = [];
+    zTarget = dest;
+    if (a === b) return out;
+    if (a && ZS[a]) {
+      const el = ZS[a].el;
+      const an = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur, easing: EASE_OUT, fill: 'forwards' });
+      out.push(an);
+      // 알림 패널이 없는 화면(일정·인력·공지·설정 등)으로 가면 패널을 완전히 숨김
+      const hide = () => { if (zoneOf[zTarget] !== a) el.classList.remove('on'); an.cancel(); };
+      an.finished.then(hide, hide);
+    }
+    if (b) {
+      const S_ = ZS[b] || zBuild(b);
+      S_.el.classList.add('on');
+      if (from) out.push(S_.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: dur, easing: EASE_OUT }));
+    }
+    return out;
+  }
+
+  // ---------- 시작
+  function startId() {
+    const h = (location.hash || '').slice(1).replace('-', ':');
+    return S[h] ? h : DATA.start;
+  }
+  const first = startId();
+  prepare(first).then(() => {
+    const el = els.get(first);
+    el.classList.add('on');
+    zoneSwitch(null, first, 0);
+    if (el._map) restartDots(el._map._zone);
+    show(first, el, null);
+    if (S[first].openDet) openDetail(S[first].openDet[0], S[first].openDet[1]);
+    // 처음 화면이 뜬 뒤, 쉬는 틈에 A·B·C 알림 패널을 모두 미리 만들어 둠
+    setTimeout(() => { for (const z in ZD) if (!ZS[z]) zBuild(z); }, 400);
+  });
+  // 홈 화면 앱에서 길게 누르기/확대 방지
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('dblclick', e => e.preventDefault());
+})();
+</script>
+</body>
+</html>
