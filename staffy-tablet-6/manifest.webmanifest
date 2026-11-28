@@ -1,7 +1,7 @@
 {
  "name": "STAFFY",
  "short_name": "STAFFY",
- "start_url": "./",
+ "start_url": "./staffy-tablet.html",
  "scope": "./",
  "display": "standalone",
  "orientation": "landscape",
